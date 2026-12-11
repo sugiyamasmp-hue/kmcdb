@@ -286,6 +286,7 @@
   <button class="nav-btn editor-only" onclick="newRecord()">＋ 新規</button>
   <button class="nav-btn editor-only" id="btn-save" onclick="saveRecord()">💾 保存</button>
   <button class="nav-btn btn-danger editor-only" id="btn-delete" onclick="deleteRecord()" style="border-color:#e05252;color:#e05252;">🗑 削除</button>
+  <button class="nav-btn" id="btn-label" onclick="printSingleLabel()" style="border-color:#a070d0;color:#c9a0ff;">🖨 ラベル</button>
   <button class="nav-btn" id="btn-first" onclick="goFirst()">|◀</button>
   <button class="nav-btn" id="btn-prev" onclick="goPrev()">◀ 前へ</button>
   <button class="nav-btn" id="btn-next" onclick="goNext()">次へ ▶</button>
@@ -317,6 +318,7 @@
   <button class="nav-btn" onclick="goNext()">次へ ▶</button>
   <button class="nav-btn" onclick="goLast()">▶|</button>
   <button class="nav-btn" onclick="saveRecord()" style="border-color:var(--accent);color:var(--accent);">💾 保存</button>
+  <button class="nav-btn" onclick="printSingleLabel()" style="border-color:#a070d0;color:#c9a0ff;">🖨 ラベル</button>
   <div class="counter" style="margin-left:auto;" id="counter-bottom"><span>読込中...</span></div>
 </div>
 
@@ -467,6 +469,49 @@ function renderForm(data) {
   updateCounter();
   if (currentMemberId) loadActions(currentMemberId);
   else document.getElementById('actions-section').innerHTML = '';
+}
+
+// ===== 宛名ラベル（1件）=====
+// 画面に入力中の内容で印刷する（未保存の修正も反映）。書式は一覧の「ラベルPDF出力」と同じ。
+function printSingleLabel() {
+  if (!document.getElementById('f_name')) return;
+  const v = id => (document.getElementById(id).value || '').trim();
+  const name = v('f_name');
+  if (!name) { showToast('氏名が空です', 'error'); return; }
+  const e = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const postal = v('f_postal_code');
+  const lines = [
+    postal ? '〒' + postal : '',
+    v('f_prefecture') + v('f_city') + v('f_address'),
+    v('f_building'),
+  ].filter(Boolean);
+  if (lines.length < 2) { showToast('住所が登録されていません', 'error'); return; }
+
+  const html = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>KMC 宛名ラベル - ' + e(name) + '</title>' +
+    '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">' +
+    '<style>' +
+    '@page{size:A4 portrait;margin:8mm}' +
+    '*{box-sizing:border-box;margin:0;padding:0}' +
+    'body{font-family:"Noto Sans JP","Hiragino Sans",sans-serif;background:#fff;color:#000}' +
+    '.info-bar{background:#f0f0f0;padding:8px 12px;font-size:12px;display:flex;align-items:center;gap:12px;margin-bottom:6mm}' +
+    '.info-bar button{padding:5px 16px;font-size:12px;cursor:pointer}' +
+    '.page{display:grid;grid-template-columns:1fr 1fr;gap:3mm}' +
+    '.label{border:1px solid #bbb;padding:5mm 4mm;min-height:32mm;display:flex;flex-direction:column;justify-content:space-between;page-break-inside:avoid}' +
+    '.laddr{font-size:10.5pt;line-height:1.9}' +
+    '.lname{font-size:13.5pt;font-weight:700;text-align:right;margin-top:3mm}' +
+    '@media print{.info-bar{display:none}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
+    '</style></head><body>' +
+    '<div class="info-bar"><strong>' + e(name) + ' 様（1件）</strong>' +
+    '&nbsp;&nbsp;<button onclick="window.print()">🖨 印刷</button>' +
+    '<button onclick="window.close()" style="margin-left:4px;">✕ 閉じる</button></div>' +
+    '<div class="page"><div class="label"><div class="laddr">' + lines.map(e).join('<br>') + '</div>' +
+    '<div class="lname">' + e(name) + ' 様</div></div></div>' +
+    '</body></html>';
+
+  const win = window.open('', '_blank', 'width=900,height=700');
+  if (!win) { showToast('ポップアップがブロックされました。許可してください', 'error'); return; }
+  win.document.write(html);
+  win.document.close();
 }
 
 function getFormData() {
