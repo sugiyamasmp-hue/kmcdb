@@ -359,6 +359,7 @@
 <div class="toast" id="toast"></div>
 
 
+<script src="kmc_labels.js"></script>
 <script>
 const SUPABASE_URL = 'https://wxuqqkpgyfkpuejvvzix.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_8NnuA53dbxq_sK-yovy-wA_ZDvu2AHO';
@@ -662,58 +663,21 @@ async function bulkSasoku() {
 
 // ===== ラベルPDF出力 =====
 async function printLabels() {
-  const mailing      = allRecords.filter(r => !r.no_mail);
+  // 退会者（退会日あり）と郵送不要は除外
+  const mailing      = allRecords.filter(r => !r.no_mail && !r.left_at);
   const sasoku       = mailing.filter(r =>  arrearsIds.has(r.id));
   const gijirokuOnly = mailing.filter(r => !arrearsIds.has(r.id));
 
-
-  function e(s) {
-    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  }
-
-  function labelHtml(r) {
-    const line1 = r.postal_code ? '〒' + r.postal_code : '';
-    const line2 = (r.prefecture||'') + (r.city||'') + (r.address||'');
-    const line3 = r.building || '';
-    const addrBlock = [line1, line2, line3].filter(Boolean).map(e).join('<br>') || '（住所未登録）';
-    return '<div class="label"><div class="laddr">' + addrBlock + '</div><div class="lname">' + e(r.name||'—') + ' 様</div></div>';
-  }
-
-  const html = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>KMC 宛名ラベル</title>' +
-    '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">' +
-    '<style>' +
-    '@page{size:A4 portrait;margin:8mm}' +
-    '*{box-sizing:border-box;margin:0;padding:0}' +
-    'body{font-family:"Noto Sans JP","Hiragino Sans",sans-serif;background:#fff;color:#000}' +
-    '.info-bar{background:#f0f0f0;padding:8px 12px;font-size:12px;display:flex;align-items:center;gap:12px;margin-bottom:6mm}' +
-    '.info-bar button{padding:5px 16px;font-size:12px;cursor:pointer}' +
-    '.page{display:grid;grid-template-columns:1fr 1fr;gap:3mm}' +
-    '.label{border:1px solid #bbb;padding:5mm 4mm;min-height:32mm;display:flex;flex-direction:column;justify-content:space-between;page-break-inside:avoid}' +
-    '.laddr{font-size:10.5pt;line-height:1.9}' +
-    '.lname{font-size:13.5pt;font-weight:700;text-align:right;margin-top:3mm}' +
-    '.sec-head{grid-column:1/-1;font-size:9pt;color:#555;border-bottom:1px solid #ccc;padding:2mm 0;margin-top:3mm;letter-spacing:1px}' +
-    '.divider{grid-column:1/-1;border:none;border-top:3px dashed #cc0000;margin:5mm 0}' +
-    '@media print{.info-bar{display:none}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
-    '</style></head><body>' +
-    '<div class="info-bar">' +
-    '<strong>催促あり: ' + sasoku.length + '名</strong> ／ ' +
-    '<strong>議事録のみ: ' + gijirokuOnly.length + '名</strong> ／ 計 ' + mailing.length + '名' +
-    '&nbsp;&nbsp;<button onclick="window.print()">🖨 印刷</button>' +
-    '<button onclick="window.close()" style="margin-left:4px;">✕ 閉じる</button>' +
-    '</div>' +
-    '<div class="page">' +
-    '<div class="sec-head">■ 未納催促あり（' + sasoku.length + '名）</div>' +
-    sasoku.map(labelHtml).join('') +
-    '<hr class="divider">' +
-    '<div class="sec-head">■ 議事録のみ（' + gijirokuOnly.length + '名）</div>' +
-    gijirokuOnly.map(labelHtml).join('') +
-    '</div></body></html>';
-
+  // 用紙・書式は kmc_labels.js（F12A4-1）。催促ありと議事録のみは別のシートから始める
   // window.openはawaitより前に呼ぶ（ポップアップブロッカー対策）
-  const win = window.open('', '_blank', 'width=900,height=700');
-  if (!win) { showToast('ポップアップがブロックされました。許可してください', 'error'); return; }
-  win.document.write(html);
-  win.document.close();
+  const ok = KMCLabels.open([
+    { title: '■ 未納催促あり（' + sasoku.length + '名）', records: sasoku },
+    { title: '■ 議事録のみ（' + gijirokuOnly.length + '名）', records: gijirokuOnly },
+  ], {
+    title: 'KMC 宛名ラベル',
+    summary: '催促あり: ' + sasoku.length + '名 ／ 議事録のみ: ' + gijirokuOnly.length + '名 ／ 計 ' + mailing.length + '名',
+  });
+  if (!ok) { showToast('ポップアップがブロックされました。許可してください', 'error'); return; }
 
   // in_arrears=trueの会員を全員falseにリセット（編集権限のみ）
   if (localStorage.getItem('kmc_role') !== 'editor') return;
